@@ -1,5 +1,15 @@
 # @fungi.computer/seam
 
+## 0.2.19
+
+### Patch Changes
+
+- Changes since 0.2.18:
+
+  - fix(oyster): share package staging and preserve setup failures
+
+- @fungi.computer/carrier@0.3.6
+
 ## 0.2.18
 
 ### Patch Changes
