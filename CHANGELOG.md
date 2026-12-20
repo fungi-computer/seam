@@ -1,5 +1,16 @@
 # @fungi.computer/seam
 
+## 0.2.26
+
+### Patch Changes
+
+- Changes since 0.2.25:
+
+  - fix(tooling): pack each package once for every stranger proof
+
+- Updated dependencies
+  - @fungi.computer/carrier@0.3.13
+
 ## 0.2.25
 
 ### Patch Changes
