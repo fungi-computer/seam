@@ -1,5 +1,12 @@
 # @fungi.computer/seam
 
+## 0.2.29
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/carrier@0.5.0
+
 ## 0.2.28
 
 ### Patch Changes
