@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/seam",
-  "version": "0.2.33",
+  "version": "0.2.34",
   "author": "Levi <levi@technomancy.dev>",
   "private": false,
   "description": "Ed25519 authentication between Fungi Hub and on-box hosts",
@@ -22,7 +22,7 @@
     "smoke": "node test/stranger/runtime.mjs"
   },
   "dependencies": {
-    "@fungi.computer/carrier": "0.5.4",
+    "@fungi.computer/carrier": "0.5.5",
     "effect": "4.0.2"
   },
   "devDependencies": {

@@ -1,5 +1,16 @@
 # @fungi.computer/seam
 
+## 0.2.34
+
+### Patch Changes
+
+- Changes since 0.2.33:
+
+  - fix(seam): drop a release process note from the README
+
+- Updated dependencies
+  - @fungi.computer/carrier@0.5.5
+
 ## 0.2.33
 
 ### Patch Changes

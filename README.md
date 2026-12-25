@@ -111,8 +111,7 @@ Run `pnpm run build`, `pnpm run pack` and `pnpm run stranger` in this package.
 The maintained stranger proof installs only package tarballs into a fresh npm
 consumer, checks the exact shipped files, runs the public runtime fixture and
 compiles every JavaScript entrypoint with strict NodeNext and no library-check
-skip. This qualification does not publish npm releases or push a repository
-split.
+skip.
 
 Run `pnpm --filter @fungi.computer/seam test` for signature, audience, body and
 replay laws. Computer and game-server host tests exercise its real consumers.
