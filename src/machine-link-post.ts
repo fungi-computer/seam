@@ -55,6 +55,10 @@ function identity(envelope: Pick<PostEnvelope, "key" | "kind" | "address">) {
   };
 }
 
+/** The text one letter takes on the wire, which the byte ceiling measures. */
+export const machineLinkPostFrame = (envelope: PostEnvelope): string =>
+  JSON.stringify({ type: "post", envelope });
+
 /**
  * One connection's bounded Post I/O, without an outbox, dedupe store or RPC
  * capability table. Native socket ownership and authentication stay with the
@@ -65,7 +69,8 @@ function identity(envelope: Pick<PostEnvelope, "key" | "kind" | "address">) {
  * Shiitake Accepted receipt; a generic Post acknowledgment is not one.
  */
 export function createMachineLinkPostChannel(options: {
-  send: (frame: string) => void | Promise<void>;
+  /** The envelope accompanies outgoing posts, not receipts, for final host admission. */
+  send: (frame: string, envelope?: PostEnvelope) => void | Promise<void>;
   receive: (envelope: PostEnvelope) => Promise<PostDeliveryResult>;
   limits: {
     maxInFlight: number;
@@ -91,10 +96,10 @@ export function createMachineLinkPostChannel(options: {
       throw new RangeError("Machine link Post frame exceeds its byte ceiling");
   }
 
-  async function send(text: string) {
+  async function send(text: string, envelope?: PostEnvelope) {
     if (closed) throw new MachineLinkPostUnavailable({ reason: "closed" });
     checkSize(text);
-    await options.send(text);
+    await options.send(text, envelope);
   }
 
   function take(key: string) {
@@ -113,7 +118,7 @@ export function createMachineLinkPostChannel(options: {
       const key = JSON.stringify(identity(envelope));
       if (pending.has(key) || pending.size >= limits.maxInFlight)
         throw new MachineLinkPostUnavailable({ reason: "busy" });
-      const text = JSON.stringify({ type: "post", envelope });
+      const text = machineLinkPostFrame(envelope);
       checkSize(text);
       return new Promise<PostDeliveryResult>((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -122,7 +127,7 @@ export function createMachineLinkPostChannel(options: {
           );
         }, limits.acknowledgmentMs);
         pending.set(key, { resolve, reject, timer });
-        void send(text).catch((cause: unknown) => {
+        void send(text, envelope).catch((cause: unknown) => {
           take(key)?.reject(
             new MachineLinkPostUnavailable({
               reason: "send_failed",

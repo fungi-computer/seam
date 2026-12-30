@@ -6,7 +6,28 @@ import {
   agentMailAddressSchema,
   createMachineLinkPostChannel,
   decodeMachineLinkControlFrame,
+  decodeMachineLinkFacts,
+  encodeMachineLinkFacts,
+  machineDirectoryLimit,
+  machineDirectoryOf,
+  machineDirectorySchema,
+  machineLinkApproved,
+  machineModesSchema,
+  machineModeWithin,
+  machineSpokenMeta,
+  machineWorkRefusal,
+  machineWorkRefusalReceipt,
+  machineWorkRefusalText,
+  teamAgentName,
 } from "@fungi.computer/seam/machine-link-protocol";
+
+test("a removed refusal does not claim departure or that nobody took the work", () => {
+  const text = machineWorkRefusalText(machineWorkRefusalReceipt("removed"));
+  assert.match(text, /could not confirm current permission/u);
+  assert.match(text, /Team membership and the link's setting/u);
+  assert.doesNotMatch(text, /That Agent is no longer in your Team/u);
+  assert.doesNotMatch(text, /nobody took/iu);
+});
 
 test("Agent mail addresses preserve the bounded scope and Agent grammar", () => {
   const decode = Schema.decodeUnknownSync(agentMailAddressSchema, {
@@ -388,4 +409,223 @@ test("serialized Post frames use the maintained decoder and UTF-8 byte ceiling",
   );
   assert.equal(deliveries, 0);
   channel.close();
+});
+
+test("a large Team becomes a directory that decodes, with the named Agent first", () => {
+  const team = Array.from({ length: 300 }, (_, index) => ({
+    agentId: `agent-${index}`,
+    name: "Agent",
+  }));
+  const decode = Schema.decodeUnknownSync(machineDirectorySchema);
+  const { agents } = decode(machineDirectoryOf(team, "agent-299"));
+  assert.equal(agents.length, machineDirectoryLimit);
+  assert.deepEqual(agents.slice(0, 2), [team[299], team[0]]);
+  assert.deepEqual(machineDirectoryOf(team.slice(0, 2), "gone").agents, [
+    team[0],
+    team[1],
+  ]);
+});
+
+test("a machine states known modes only, and each allows itself or less", () => {
+  const modes = ["read-only", "workspace", "full-access"];
+  const decode = Schema.decodeUnknownSync(machineModesSchema);
+  for (const [rank, mode] of modes.entries()) {
+    const stated = { agents: [{ agentId: "a", mode }] };
+    assert.deepEqual(decode(stated), stated);
+    for (const [approvedRank, approved] of modes.entries())
+      assert.equal(machineModeWithin(mode, approved), rank <= approvedRank);
+  }
+  assert.throws(
+    () => decode({ agents: [{ agentId: "a", mode: "root" }] }),
+    Schema.isSchemaError,
+  );
+});
+
+const personal = { kind: "member", memberId: "levi" };
+const work = (meta) => ({ key: "work", replyTo: [{}], meta });
+const askedBy = (...workMembers) => work({ workOrigin: null, workMembers });
+
+test("a personal machine takes only its own member's work", () => {
+  assert.equal(machineWorkRefusal(askedBy("levi"), personal), undefined);
+  assert.equal(machineWorkRefusal(askedBy("bob"), personal), "another_member");
+  assert.equal(
+    machineWorkRefusal(askedBy("levi", "bob"), personal),
+    "another_member",
+  );
+  assert.equal(machineWorkRefusal(askedBy("bob"), { kind: "team" }), undefined);
+});
+
+test("work nobody can vouch for is refused, whoever the machine is open to", () => {
+  for (const from of [personal, { kind: "team" }, undefined])
+    for (const meta of [
+      undefined,
+      {},
+      { workMembers: ["levi"] },
+      { workOrigin: null },
+      { workOrigin: null, workMembers: null },
+      { workOrigin: null, workMembers: [] },
+      { workOrigin: null, workMembers: "levi" },
+      { workOrigin: { kind: "unknown" }, workMembers: ["levi"] },
+      // A name in the text or the author line is not a statement of who asked.
+      {
+        workOrigin: null,
+        author: { kind: "member", id: "levi", name: "Levi" },
+      },
+    ])
+      assert.equal(
+        machineWorkRefusal(work(meta), from),
+        "unknown",
+        JSON.stringify(meta),
+      );
+  assert.equal(machineWorkRefusal(askedBy("levi"), undefined), "unknown");
+});
+
+test("an outsider's work is refused in every setting, however it is mixed", () => {
+  const sources = [{ sessionId: "s", bindingId: "b", provider: "web" }];
+  for (const from of [personal, { kind: "team" }, { kind: "owner" }])
+    for (const workOrigin of [
+      { kind: "outside", sources },
+      { kind: "unknown", sources },
+    ])
+      assert.equal(
+        machineWorkRefusal(work({ workOrigin, workMembers: ["levi"] }), from),
+        "outside",
+      );
+});
+
+test("an answer passes; a report or a claim to be one does not", () => {
+  const reply = { outcome: "completed", commandId: "one" };
+  const answer = { key: "sent:reply:0", replyTo: [], reply };
+  assert.equal(machineWorkRefusal(answer, personal), undefined);
+  assert.equal(
+    machineWorkRefusal({ ...answer, key: "sent:report:one:0" }, personal),
+    "unknown",
+  );
+  for (const commandId of ["x:reply", "x:report:y:reply"]) {
+    const forged = {
+      ...answer,
+      key: `sent:report:${commandId}:0`,
+      reply: { ...reply, commandId },
+    };
+    assert.equal(machineWorkRefusal(forged, personal), "unknown");
+    assert.equal(
+      machineWorkRefusal(
+        { ...forged, meta: { workOrigin: null, workMembers: ["bob"] } },
+        personal,
+      ),
+      "another_member",
+    );
+    assert.equal(
+      machineWorkRefusal(
+        { ...forged, meta: { workOrigin: { kind: "outside" } } },
+        personal,
+      ),
+      "outside",
+    );
+  }
+  assert.equal(
+    machineWorkRefusal({ ...answer, replyTo: [{}] }, personal),
+    "unknown",
+  );
+  assert.equal(
+    machineWorkRefusal({ key: "sent:reply:0", replyTo: [] }, personal),
+    "unknown",
+  );
+});
+
+test("a machine speaks for its own member and nobody else", () => {
+  const said = (workMembers) =>
+    machineSpokenMeta({ workOrigin: null, workMembers }, "levi").workMembers;
+  assert.deepEqual(said(["levi"]), ["levi"]);
+  for (const claim of [["bob"], ["levi", "bob"], [], null, "levi"])
+    assert.equal(said(claim), null);
+  assert.equal(machineSpokenMeta(undefined, "levi"), undefined);
+});
+
+const approvedLink = {
+  teamId: "team",
+  machineLabel: "laptop",
+  openToTeam: false,
+  agents: [
+    { name: "Reviewer", mode: "workspace" },
+    { name: "Builder", mode: "full-access" },
+  ],
+};
+
+test("link facts are bounded text and nothing else", () => {
+  const text = encodeMachineLinkFacts(approvedLink);
+  assert.deepEqual(decodeMachineLinkFacts(text), approvedLink);
+  const [agent] = approvedLink.agents;
+  for (const wrong of [
+    { machineLabel: "" },
+    { machineLabel: " laptop" },
+    { machineLabel: "a".repeat(257) },
+    { openToTeam: "no" },
+    { openToTeam: undefined },
+    { agents: [{ name: "Reviewer" }] },
+    { agents: [{ ...agent, mode: "root" }] },
+    { agents: [{ ...agent, name: "a".repeat(257) }] },
+    { agents: Array(51).fill(agent) },
+    { approved: true },
+  ])
+    assert.equal(
+      decodeMachineLinkFacts(JSON.stringify({ ...approvedLink, ...wrong })),
+      undefined,
+      JSON.stringify(wrong).slice(0, 80),
+    );
+  assert.equal(decodeMachineLinkFacts("not json"), undefined);
+  assert.throws(
+    () =>
+      encodeMachineLinkFacts({
+        ...approvedLink,
+        agents: Array(51).fill(agent),
+      }),
+    /at most 50 Agents/u,
+  );
+});
+
+test("an approval covers exactly the join a person was shown", () => {
+  const { machineLabel, agents } = approvedLink;
+  const join = { machineLabel, agents };
+  const [reviewer, builder] = agents;
+  assert.equal(machineLinkApproved(approvedLink, join), true);
+  for (const other of [
+    { machineLabel: "server" },
+    { openToTeam: true },
+    { agents: [reviewer] },
+    { agents: [builder, reviewer] },
+    { agents: [...agents, reviewer] },
+    { agents: [{ ...reviewer, mode: "full-access" }, builder] },
+    { agents: [{ ...reviewer, mode: "read-only" }, builder] },
+    { agents: [{ name: "Reviewer" }, builder] },
+    { agents: [{ ...reviewer, name: "Deployer" }, builder] },
+    // Only this machine's own label may follow a name, on all of them alike.
+    { agents: [{ ...reviewer, name: "Reviewer (server)" }, builder] },
+    { agents: [{ ...reviewer, name: "Reviewer (laptop)" }, builder] },
+  ])
+    assert.equal(
+      machineLinkApproved(approvedLink, { ...join, ...other }),
+      false,
+      JSON.stringify(other),
+    );
+  const offered = (attempt) => ({
+    ...join,
+    agents: agents.map(({ name, mode }) => ({
+      name: teamAgentName(name, machineLabel, attempt),
+      mode,
+    })),
+  });
+  assert.equal(offered(2).agents[0].name, "Reviewer (laptop 2)");
+  for (const attempt of [1, 5])
+    assert.equal(machineLinkApproved(approvedLink, offered(attempt)), true);
+  assert.equal(machineLinkApproved(approvedLink, offered(6)), false);
+});
+
+test("a refusal reaches the sender as one sentence", () => {
+  for (const refusal of ["outside", "unknown", "another_member"])
+    assert.match(
+      machineWorkRefusalText(machineWorkRefusalReceipt(refusal)),
+      /^That Agent runs on a .*\.$/u,
+    );
+  assert.equal(machineWorkRefusalText({ status: "held" }), undefined);
 });

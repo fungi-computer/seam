@@ -1,5 +1,15 @@
 # @fungi.computer/seam
 
+## 0.3.0
+
+### Minor Changes
+
+- Changes since 0.2.37:
+
+  - fix(link): refuse a letter the computer could only retry for seven days
+  - fix(link): refuse a letter a linked computer can never accept
+  - feat(link): retain personal computer links with current authority
+
 ## 0.2.37
 
 ### Patch Changes

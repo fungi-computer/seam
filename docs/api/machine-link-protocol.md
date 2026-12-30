@@ -84,6 +84,60 @@ Data.TaggedError("MachineLinkPostUnavailable").cause;
 
 ## Type Aliases
 
+### MachineAgentMode
+
+```ts
+type MachineAgentMode = (typeof machineAgentModes)[number];
+```
+
+One Agent's permission mode, as its machine reports it.
+
+---
+
+### MachineLinkFacts
+
+```ts
+type MachineLinkFacts = object;
+```
+
+Exactly what a person approves on the host's own page before a link.
+
+#### Properties
+
+##### teamId
+
+```ts
+readonly teamId: string;
+```
+
+The one Team the approval is for.
+
+##### machineLabel
+
+```ts
+readonly machineLabel: string;
+```
+
+What the machine calls itself. Nobody has checked it.
+
+##### openToTeam
+
+```ts
+readonly openToTeam: boolean;
+```
+
+Whether every member may send work, or only the one who links.
+
+##### agents
+
+```ts
+readonly agents: readonly object[];
+```
+
+The Agents in the order they join, by the machine's own words.
+
+---
+
 ### AgentMailAddress
 
 ```ts
@@ -256,7 +310,7 @@ Display label of at most 256 characters.
 type MachineDirectory = object;
 ```
 
-Bounded directory representation sent by an enrolled machine.
+The bounded list of a Team's Agents that a host sends an enrolled machine.
 
 #### Properties
 
@@ -266,7 +320,28 @@ Bounded directory representation sent by an enrolled machine.
 readonly agents: readonly MachineDirectoryAgent[];
 ```
 
-At most 256 public Agent entries; the host checks their enrollment.
+At most 256 public Agent entries.
+
+---
+
+### MachineModes
+
+```ts
+type MachineModes = object;
+```
+
+The permission mode each linked Agent has now, as its machine says. It replaces
+the machine's last statement and never changes what was approved.
+
+#### Properties
+
+##### agents
+
+```ts
+readonly agents: readonly object[];
+```
+
+At most 256 of the machine's own linked Agents.
 
 ---
 
@@ -366,7 +441,151 @@ type MachineLinkControlFrame = MachineLinkLeaveFrame | MachineLinkReadFrame;
 
 Non-mail requests, not authenticated membership or admitted Session access.
 
+---
+
+### MachineWorkFrom
+
+```ts
+type MachineWorkFrom =
+  | {
+      kind: "member";
+      memberId: string;
+    }
+  | {
+      kind: "team";
+    }
+  | {
+      kind: "owner";
+    };
+```
+
+Whose work a linked machine takes, chosen once by the person who linked it.
+
+#### Union Members
+
+##### Type Literal
+
+```ts
+{
+  kind: "member";
+  memberId: string;
+}
+```
+
+| Name       | Type       | Description                                       |
+| ---------- | ---------- | ------------------------------------------------- |
+| `kind`     | `"member"` | Only work the one member who linked it wrote.     |
+| `memberId` | `string`   | The member who linked it, as the host knows them. |
+
+---
+
+##### Type Literal
+
+```ts
+{
+  kind: "team";
+}
+```
+
+| Name   | Type     | Description                        |
+| ------ | -------- | ---------------------------------- |
+| `kind` | `"team"` | Work any member of the Team wrote. |
+
+---
+
+##### Type Literal
+
+```ts
+{
+  kind: "owner";
+}
+```
+
+| Name   | Type      | Description                                                        |
+| ------ | --------- | ------------------------------------------------------------------ |
+| `kind` | `"owner"` | A host with one owner and no members, such as a standalone Oyster. |
+
+---
+
+### MachineWorkRefusal
+
+```ts
+type MachineWorkRefusal =
+  | "outside"
+  | "unknown"
+  | "another_member"
+  | "wider_mode"
+  | "removed"
+  | "unacceptable";
+```
+
+Why a linked machine does not take a piece of work.
+
+---
+
+### MachineWorkMail
+
+```ts
+type MachineWorkMail = object;
+```
+
+The parts of an Agent mail this rule reads.
+
+#### Properties
+
+##### key
+
+```ts
+readonly key: string;
+```
+
+BirdDog's key; an answer's key names the mail it answers.
+
+##### replyTo
+
+```ts
+readonly replyTo: readonly unknown[];
+```
+
+Empty for an answer, a report and an acceptance notice.
+
+##### reply?
+
+```ts
+readonly optional reply?: unknown;
+```
+
+Present on an answer, a report and an acceptance notice.
+
+##### meta?
+
+```ts
+readonly optional meta?: Schema.Json;
+```
+
+Host metadata, never the sender's text.
+
 ## Variables
+
+### machineAgentModes
+
+```ts
+const machineAgentModes: readonly ["read-only", "workspace", "full-access"];
+```
+
+What an Agent on a linked machine may do there, widest last.
+
+---
+
+### teamAgentNameAttempts
+
+```ts
+const teamAgentNameAttempts: 5 = 5;
+```
+
+How many other names a machine offers when the Team already uses one.
+
+---
 
 ### machineLinkProtocolVersion
 
@@ -408,6 +627,16 @@ Decode the request representation, not caller authority.
 
 ---
 
+### machineDirectoryLimit
+
+```ts
+const machineDirectoryLimit: 256 = 256;
+```
+
+Most Agents one directory carries; a full one may leave some out.
+
+---
+
 ### machineDirectorySchema
 
 ```ts
@@ -416,7 +645,162 @@ const machineDirectorySchema: Schema.Codec<MachineDirectory>;
 
 Decode the bounded directory representation without admitting its entries.
 
+---
+
+### machineModesSchema
+
+```ts
+const machineModesSchema: Schema.Codec<MachineModes>;
+```
+
+Decode a machine's statement; nobody has checked that it is true.
+
+---
+
+### machineWorkFromSchema
+
+```ts
+const machineWorkFromSchema: Schema.Codec<MachineWorkFrom>;
+```
+
+Maintained decoder for the setting as a home or record carries it.
+
 ## Functions
+
+### machineModeWithin()
+
+```ts
+function machineModeWithin(mode, approved): boolean;
+```
+
+Whether a mode lets an Agent do no more than the approved one does.
+
+#### Parameters
+
+| Parameter  | Type                                              |
+| ---------- | ------------------------------------------------- |
+| `mode`     | `"read-only"` \| `"workspace"` \| `"full-access"` |
+| `approved` | `"read-only"` \| `"workspace"` \| `"full-access"` |
+
+#### Returns
+
+`boolean`
+
+---
+
+### encodeMachineLinkFacts()
+
+```ts
+function encodeMachineLinkFacts(facts): string;
+```
+
+The facts as a machine sends them when it asks for an approval code.
+
+#### Parameters
+
+| Parameter | Type                                    |
+| --------- | --------------------------------------- |
+| `facts`   | [`MachineLinkFacts`](#machinelinkfacts) |
+
+#### Returns
+
+`string`
+
+---
+
+### decodeMachineLinkFacts()
+
+```ts
+function decodeMachineLinkFacts(text): MachineLinkFacts | undefined;
+```
+
+The facts a machine sent, or undefined for anything else.
+
+#### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `text`    | `string` |
+
+#### Returns
+
+[`MachineLinkFacts`](#machinelinkfacts) \| `undefined`
+
+---
+
+### teamAgentName()
+
+```ts
+function teamAgentName(name, machineLabel, attempt): string;
+```
+
+The name a machine offers the Team for one Agent. A Team holds one Agent per
+name, so after a refusal the same name is offered with the machine's label.
+Attempt zero is the Agent's own name.
+
+#### Parameters
+
+| Parameter      | Type     |
+| -------------- | -------- |
+| `name`         | `string` |
+| `machineLabel` | `string` |
+| `attempt`      | `number` |
+
+#### Returns
+
+`string`
+
+---
+
+### machineLinkApproved()
+
+```ts
+function machineLinkApproved(approved, join): boolean;
+```
+
+Whether a join is the one a person approved. Everything they were shown must be
+the same; only a name the Team already uses may carry the label. The host checks
+the Team, which a join names in its address.
+
+#### Parameters
+
+| Parameter           | Type                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `approved`          | [`MachineLinkFacts`](#machinelinkfacts)                                               |
+| `join`              | \{ `machineLabel`: `string`; `openToTeam?`: `true`; `agents`: readonly `object`[]; \} |
+| `join.machineLabel` | `string`                                                                              |
+| `join.openToTeam?`  | `true`                                                                                |
+| `join.agents`       | readonly `object`[]                                                                   |
+
+#### Returns
+
+`boolean`
+
+---
+
+### machineLinkPostFrame()
+
+```ts
+function machineLinkPostFrame(envelope): string;
+```
+
+The text one letter takes on the wire, which the byte ceiling measures.
+
+#### Parameters
+
+| Parameter          | Type                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| `envelope`         | \{ `key`: `string`; `kind`: `string`; `address`: `unknown`; `event`: `unknown`; \} |
+| `envelope.key`     | `string`                                                                           |
+| `envelope.kind`    | `string`                                                                           |
+| `envelope.address` | `unknown`                                                                          |
+| `envelope.event`   | `unknown`                                                                          |
+
+#### Returns
+
+`string`
+
+---
 
 ### createMachineLinkPostChannel()
 
@@ -434,15 +818,15 @@ Shiitake Accepted receipt; a generic Post acknowledgment is not one.
 
 #### Parameters
 
-| Parameter                         | Type                                                                                                                                                                                                                       |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options`                         | \{ `send`: (`frame`) => `void` \| `Promise`\<`void`\>; `receive`: (`envelope`) => `Promise`\<`PostDeliveryResult`\>; `limits`: \{ `maxInFlight`: `number`; `maxFrameBytes`: `number`; `acknowledgmentMs`: `number`; \}; \} |
-| `options.send`                    | (`frame`) => `void` \| `Promise`\<`void`\>                                                                                                                                                                                 |
-| `options.receive`                 | (`envelope`) => `Promise`\<`PostDeliveryResult`\>                                                                                                                                                                          |
-| `options.limits`                  | \{ `maxInFlight`: `number`; `maxFrameBytes`: `number`; `acknowledgmentMs`: `number`; \}                                                                                                                                    |
-| `options.limits.maxInFlight`      | `number`                                                                                                                                                                                                                   |
-| `options.limits.maxFrameBytes`    | `number`                                                                                                                                                                                                                   |
-| `options.limits.acknowledgmentMs` | `number`                                                                                                                                                                                                                   |
+| Parameter                         | Type                                                                                                                                                                                                                                    | Description                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `options`                         | \{ `send`: (`frame`, `envelope?`) => `void` \| `Promise`\<`void`\>; `receive`: (`envelope`) => `Promise`\<`PostDeliveryResult`\>; `limits`: \{ `maxInFlight`: `number`; `maxFrameBytes`: `number`; `acknowledgmentMs`: `number`; \}; \} | -                                                                                |
+| `options.send`                    | (`frame`, `envelope?`) => `void` \| `Promise`\<`void`\>                                                                                                                                                                                 | The envelope accompanies outgoing posts, not receipts, for final host admission. |
+| `options.receive`                 | (`envelope`) => `Promise`\<`PostDeliveryResult`\>                                                                                                                                                                                       | -                                                                                |
+| `options.limits`                  | \{ `maxInFlight`: `number`; `maxFrameBytes`: `number`; `acknowledgmentMs`: `number`; \}                                                                                                                                                 | -                                                                                |
+| `options.limits.maxInFlight`      | `number`                                                                                                                                                                                                                                | -                                                                                |
+| `options.limits.maxFrameBytes`    | `number`                                                                                                                                                                                                                                | -                                                                                |
+| `options.limits.acknowledgmentMs` | `number`                                                                                                                                                                                                                                | -                                                                                |
 
 #### Returns
 
@@ -497,6 +881,29 @@ The exact GET path signed by Local and verified by its receiving link.
 
 ---
 
+### machineDirectoryOf()
+
+```ts
+function machineDirectoryOf(agents, firstAgentId?): MachineDirectory;
+```
+
+A Team's Agents as one directory. A larger Team is cut in the order given;
+`firstAgentId` names an Agent the machine must know, such as the sender of the
+mail that follows.
+
+#### Parameters
+
+| Parameter       | Type                                                         |
+| --------------- | ------------------------------------------------------------ |
+| `agents`        | readonly [`MachineDirectoryAgent`](#machinedirectoryagent)[] |
+| `firstAgentId?` | `string`                                                     |
+
+#### Returns
+
+[`MachineDirectory`](#machinedirectory)
+
+---
+
 ### decodeMachineLinkControlFrame()
 
 ```ts
@@ -514,3 +921,109 @@ Decode JSON only; the host still owns device, member and Agent admission.
 #### Returns
 
 [`MachineLinkControlFrame`](#machinelinkcontrolframe)
+
+---
+
+### machineWorkRefusalReceipt()
+
+```ts
+function machineWorkRefusalReceipt(refused): Json;
+```
+
+The refusal as a Post receipt, so the sender can say why.
+
+#### Parameters
+
+| Parameter | Type                                        |
+| --------- | ------------------------------------------- |
+| `refused` | [`MachineWorkRefusal`](#machineworkrefusal) |
+
+#### Returns
+
+`Json`
+
+---
+
+### machineWorkRefusalText()
+
+```ts
+function machineWorkRefusalText(receipt): string | undefined;
+```
+
+One sentence for the Agent whose work was refused; none for other receipts.
+
+#### Parameters
+
+| Parameter | Type                  |
+| --------- | --------------------- |
+| `receipt` | `Json` \| `undefined` |
+
+#### Returns
+
+`string` \| `undefined`
+
+---
+
+### machineAnswersOwnWork()
+
+```ts
+function machineAnswersOwnWork(__namedParameters): boolean;
+```
+
+An answer to work the machine itself sent. The machine matches it to that work
+before reading it. A later report has another cause, so it is not one.
+
+#### Parameters
+
+| Parameter           | Type                                  |
+| ------------------- | ------------------------------------- |
+| `__namedParameters` | [`MachineWorkMail`](#machineworkmail) |
+
+#### Returns
+
+`boolean`
+
+---
+
+### machineWorkRefusal()
+
+```ts
+function machineWorkRefusal(mail, from): MachineWorkRefusal | undefined;
+```
+
+Whether a linked machine takes this mail: undefined, or why not. The Hub asks
+before it relays or holds the mail, and the machine asks again. A missing
+setting or statement refuses; nothing is inferred from a name.
+
+#### Parameters
+
+| Parameter | Type                                                 |
+| --------- | ---------------------------------------------------- |
+| `mail`    | [`MachineWorkMail`](#machineworkmail)                |
+| `from`    | [`MachineWorkFrom`](#machineworkfrom) \| `undefined` |
+
+#### Returns
+
+[`MachineWorkRefusal`](#machineworkrefusal) \| `undefined`
+
+---
+
+### machineSpokenMeta()
+
+```ts
+function machineSpokenMeta(meta, memberId): Json | undefined;
+```
+
+What a machine may state about its own mail: that the member who linked it
+asked. Any other name comes from software the Hub does not run.
+
+#### Parameters
+
+| Parameter  | Type                  |
+| ---------- | --------------------- |
+| `meta`     | `Json` \| `undefined` |
+| `memberId` | `string`              |
+
+#### Returns
+
+`Json` \| `undefined`

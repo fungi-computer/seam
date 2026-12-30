@@ -1,8 +1,37 @@
 import * as Schema from "effect/Schema";
+import {
+  machineAgentModes,
+  type MachineAgentMode,
+} from "./machine-link-facts.js";
 export {
   createMachineLinkPostChannel,
+  machineLinkPostFrame,
   MachineLinkPostUnavailable,
 } from "./machine-link-post.js";
+
+export {
+  decodeMachineLinkFacts,
+  encodeMachineLinkFacts,
+  machineAgentModes,
+  machineLinkApproved,
+  machineModeWithin,
+  teamAgentName,
+  teamAgentNameAttempts,
+  type MachineAgentMode,
+  type MachineLinkFacts,
+} from "./machine-link-facts.js";
+
+export {
+  machineAnswersOwnWork,
+  machineSpokenMeta,
+  machineWorkFromSchema,
+  machineWorkRefusal,
+  machineWorkRefusalReceipt,
+  machineWorkRefusalText,
+  type MachineWorkFrom,
+  type MachineWorkMail,
+  type MachineWorkRefusal,
+} from "./machine-work.js";
 
 /** Shared signature audience; neither names nor private Local selectors enter it. */
 export function machineLinkAudience(teamId: string, deviceId: string): string {
@@ -106,9 +135,12 @@ export type MachineDirectoryAgent = {
   readonly name: string;
 };
 
-/** Bounded directory representation sent by an enrolled machine. */
+/** Most Agents one directory carries; a full one may leave some out. */
+export const machineDirectoryLimit = 256;
+
+/** The bounded list of a Team's Agents that a host sends an enrolled machine. */
 export type MachineDirectory = {
-  /** At most 256 public Agent entries; the host checks their enrollment. */
+  /** At most 256 public Agent entries. */
   readonly agents: readonly MachineDirectoryAgent[];
 };
 
@@ -120,8 +152,50 @@ export const machineDirectorySchema: Schema.Codec<MachineDirectory> =
         agentId: identitySchema,
         name: Schema.String.check(Schema.isMaxLength(256)),
       }),
-    ).check(Schema.isMaxLength(256)),
+    ).check(Schema.isMaxLength(machineDirectoryLimit)),
   });
+
+/**
+ * A Team's Agents as one directory. A larger Team is cut in the order given;
+ * `firstAgentId` names an Agent the machine must know, such as the sender of
+ * the mail that follows.
+ */
+export function machineDirectoryOf(
+  agents: readonly MachineDirectoryAgent[],
+  firstAgentId?: string,
+): MachineDirectory {
+  const first = agents.filter(({ agentId }) => agentId === firstAgentId);
+  const rest = agents.filter(({ agentId }) => agentId !== firstAgentId);
+  return {
+    agents: [...first, ...rest]
+      .slice(0, machineDirectoryLimit)
+      .map(({ agentId, name }) => ({ agentId, name })),
+  };
+}
+
+/**
+ * The permission mode each linked Agent has now, as its machine says. It
+ * replaces the machine's last statement and never changes what was approved.
+ */
+export type MachineModes = {
+  /** At most 256 of the machine's own linked Agents. */
+  readonly agents: readonly {
+    /** Team Agent identity, nonempty and at most 256 characters. */
+    readonly agentId: string;
+    /** The mode the machine says it has. */
+    readonly mode: MachineAgentMode;
+  }[];
+};
+
+/** Decode a machine's statement; nobody has checked that it is true. */
+export const machineModesSchema: Schema.Codec<MachineModes> = Schema.Struct({
+  agents: Schema.Array(
+    Schema.Struct({
+      agentId: identitySchema,
+      mode: Schema.Literals(machineAgentModes),
+    }),
+  ).check(Schema.isMaxLength(256)),
+});
 
 const leaveFrameSchema = Schema.Struct({
   type: Schema.Literal("leave"),
