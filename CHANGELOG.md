@@ -1,5 +1,13 @@
 # @fungi.computer/seam
 
+## 0.3.3
+
+### Patch Changes
+
+- Changes since 0.3.2:
+
+  - fix(oyster): the modes reader keeps the words it knows and drops the rest
+
 ## 0.3.2
 
 ### Patch Changes

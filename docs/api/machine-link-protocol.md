@@ -343,6 +343,16 @@ readonly agents: readonly object[];
 
 At most 256 of the machine's own linked Agents.
 
+##### understands?
+
+```ts
+readonly optional understands?: readonly string[];
+```
+
+What this program says it understands beyond the plain contract, so a host sends
+nothing an older one would refuse for ever. A word the reader does not know is
+ignored, and silence means an older program.
+
 ---
 
 ### MachineLinkLeaveFrame

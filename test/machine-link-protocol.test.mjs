@@ -629,3 +629,37 @@ test("a refusal reaches the sender as one sentence", () => {
     );
   assert.equal(machineWorkRefusalText({ status: "held" }), undefined);
 });
+
+test("a machine may say what it understands, and an unknown word is dropped", () => {
+  const decode = Schema.decodeUnknownSync(machineModesSchema);
+  const agents = [{ agentId: "a", mode: "workspace" }];
+  // What a newer program sends to an older reader: the field it knows is kept
+  // whole, and a field from a later release is dropped, not refused.
+  assert.deepEqual(decode({ agents, understands: ["channel-member"] }), {
+    agents,
+    understands: ["channel-member"],
+  });
+  assert.deepEqual(
+    decode({ agents, understands: ["channel-member"], spokenFor: ["later"] }),
+    { agents, understands: ["channel-member"] },
+  );
+  // Silence is an older program, not an empty list of words.
+  assert.equal(decode({ agents }).understands, undefined);
+  // The words themselves stay bounded, and a wrong mode is still refused.
+  assert.throws(
+    () => decode({ agents, understands: [""] }),
+    Schema.isSchemaError,
+  );
+  assert.throws(
+    () =>
+      decode({
+        agents,
+        understands: Array.from({ length: 33 }, (_, i) => String(i)),
+      }),
+    Schema.isSchemaError,
+  );
+  assert.throws(
+    () => decode({ agents: [{ agentId: "a", mode: "root" }], understands: [] }),
+    Schema.isSchemaError,
+  );
+});

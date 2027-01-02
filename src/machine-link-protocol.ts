@@ -185,6 +185,12 @@ export type MachineModes = {
     /** The mode the machine says it has. */
     readonly mode: MachineAgentMode;
   }[];
+  /**
+   * What this program says it understands beyond the plain contract, so a
+   * host sends nothing an older one would refuse for ever. A word the reader
+   * does not know is ignored, and silence means an older program.
+   */
+  readonly understands?: readonly string[];
 };
 
 /** Decode a machine's statement; nobody has checked that it is true. */
@@ -195,6 +201,11 @@ export const machineModesSchema: Schema.Codec<MachineModes> = Schema.Struct({
       mode: Schema.Literals(machineAgentModes),
     }),
   ).check(Schema.isMaxLength(256)),
+  understands: Schema.optionalKey(
+    Schema.Array(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+    ).check(Schema.isMaxLength(32)),
+  ),
 });
 
 const leaveFrameSchema = Schema.Struct({
